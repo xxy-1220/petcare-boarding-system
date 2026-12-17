@@ -1,0 +1,73 @@
+<!--
+  【文件说明】
+  店员登录页：账号 + 密码 + 图形验证码。
+  验证码图片来自 /captcha/，点击可刷新；表单直接 POST 到 /login/（不用 Ajax）。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 毛孩子寄养管家</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="login-visual">
+      <h1>毛孩子寄养管家</h1>
+      <p>为宠物门店提供从建档、房间调度到寄养结算的一站式管理后台。</p>
+      <ul class="bullets">
+        <li>宠物 / 主人档案与照片管理</li>
+        <li>房间容量与预约占用校验</li>
+        <li>寄养业务状态流转与经营统计</li>
+      </ul>
+    </div>
+
+    <div class="login-form">
+      <h2>店员登录</h2>
+      <div class="hint">请使用门店分配的账号登录后台</div>
+
+      {% if error %}
+      <div class="alert alert-danger py-2 small">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{% url 'login' %}" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="username">用户名</label>
+          <input class="form-control" id="username" name="username" value="{{ username }}" autocomplete="username" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password">密码</label>
+          <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="captcha">验证码</label>
+          <div class="captcha-row">
+            <input class="form-control" id="captcha" name="captcha" maxlength="4" autocomplete="off" required>
+            <img id="captchaImg" src="{% url 'captcha' %}" alt="点击刷新验证码" title="看不清？点击换一张">
+          </div>
+        </div>
+        <button class="btn btn-success w-100 py-2" type="submit">登 录</button>
+      </form>
+      <div class="text-center mt-4 small">
+        <div class="mb-2">
+          <a class="text-success fw-semibold text-decoration-none" href="/portal/login/">宠物主人登录 / 注册，自助预约 →</a>
+        </div>
+        <div>
+          <a class="text-muted text-decoration-none" href="/query/">免登录，直接查寄养状态 →</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.getElementById("captchaImg").addEventListener("click", function () {
+    this.src = "{% url 'captcha' %}?t=" + Date.now();
+  });
+</script>
+</body>
+</html>

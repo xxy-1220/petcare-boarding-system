@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  店员消息提醒页：客户自助预约、客户取消等事件的站内待办。
+  支持单条标已读、全部标已读；未读数会同步到左侧导航的角标。
+-->
+{% block title %}消息提醒{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>消息提醒</h2>
+    <div class="sub">
+      客户自助预约、客户取消等需要前台处理的事件{% if unread %}，当前 {{ unread }} 条未读{% else %}，已全部读完{% endif %}
+    </div>
+  </div>
+  <form method="post" action="/notices/read-all/">
+    {% csrf_token %}
+    <button class="btn btn-outline-success" type="submit" {% if not unread %}disabled{% endif %}>全部标为已读</button>
+  </form>
+</div>
+
+<div class="card-soft p-3">
+  {% for n in items %}
+  <div class="notice-item {% if not n.is_read %}unread{% endif %}">
+    <div class="d-flex justify-content-between flex-wrap gap-2">
+      <div class="fw-semibold">
+        {% if not n.is_read %}<span class="notice-dot"></span>{% endif %}{{ n.title }}
+      </div>
+      <div class="text-muted small">{{ n.created_at|date:"Y-m-d H:i" }}</div>
+    </div>
+    <div class="small text-muted mt-1 notice-body">{{ n.content }}</div>
+    <div class="mt-2 d-flex align-items-center gap-2">
+      <span class="badge-kind kind-{{ n.kind }}">{{ n.get_kind_display }}</span>
+      {% if not n.is_read %}
+      <form method="post" action="/notices/{{ n.pk }}/read/">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-secondary" type="submit">标为已读{% if n.link %} 并去处理{% endif %}</button>
+      </form>
+      {% endif %}
+      {% if n.is_read and n.link %}
+      <a class="small text-decoration-none text-success" href="{{ n.link }}">去处理 →</a>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="text-center text-muted py-5">暂时没有提醒。客户在客户中心提交预约或取消预约时，这里会出现提醒。</div>
+  {% endfor %}
+</div>
+{% endblock %}

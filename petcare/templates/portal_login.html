@@ -1,0 +1,71 @@
+<!--
+  【文件说明】
+  客户登录页：账号 + 密码 + 验证码。
+  店员账号从客户入口登录会被拦下并提示走「店员登录」。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客户登录 · 毛孩子寄养管家</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+</head>
+<body class="auth-body">
+<div class="auth-wrap">
+  <div class="auth-brand">
+    <div class="auth-logo">🐾</div>
+    <h1>毛孩子寄养管家</h1>
+    <p class="auth-slogan">猫狗寄养 · 在线预约 · 状态随时可查</p>
+    <ul class="auth-points">
+      <li>按日期自助预约，提交前就知道金额</li>
+      <li>宠物档案自己维护，照片一起存</li>
+      <li>在住/待入住状态、历史记录一目了然</li>
+    </ul>
+  </div>
+
+  <div class="auth-card">
+    <h2>客户登录</h2>
+    <p class="auth-sub">还没有账号？<a href="{% url 'portal_register' %}">立即注册</a></p>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+      {% endif %}
+
+      <div class="mb-3">
+        <label class="form-label" for="id_username">登录账号</label>
+        {{ form.username }}
+        {% for e in form.username.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="id_password">密码</label>
+        {{ form.password }}
+        {% for e in form.password.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label" for="id_captcha">验证码</label>
+        <div class="captcha-row">
+          {{ form.captcha }}
+          <img class="captcha-img" src="{% url 'captcha' %}" alt="验证码" title="看不清？点击刷新"
+               onclick="this.src='{% url 'captcha' %}?t=' + Date.now()">
+        </div>
+        {% for e in form.captcha.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+      </div>
+
+      <button class="btn btn-success w-100 py-2" type="submit">登 录</button>
+    </form>
+
+    <div class="auth-links">
+      <a href="/query/">不想注册？直接输入手机号查询寄养状态 →</a>
+      <a href="/login/">我是店员，走店员登录入口</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  经营统计页：4 张 ECharts 图（月度预约折线、物种饼图、服务柱状、状态环形）。
+  图表库用的是本地 static/vendor/echarts，不依赖外网 CDN。
+-->
+{% load static %}
+{% block title %}数据统计{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>数据统计</h2>
+    <div class="sub">数据来自数据库真实聚合，前端用 ECharts 渲染</div>
+  </div>
+  <button class="btn btn-outline-success" id="btnReload">刷新数据</button>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <div class="card-soft p-3">
+      <div class="fw-bold small mb-2">近 6 个月新增预约量</div>
+      <div class="chart-box" id="chartMonthly"></div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-4">
+    <div class="card-soft p-3">
+      <div class="fw-bold small mb-2">猫狗占比</div>
+      <div class="chart-box" id="chartSpecies"></div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-6">
+    <div class="card-soft p-3">
+      <div class="fw-bold small mb-2">服务项目使用次数</div>
+      <div class="chart-box" id="chartService"></div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-6">
+    <div class="card-soft p-3">
+      <div class="fw-bold small mb-2">预约状态占比</div>
+      <div class="chart-box" id="chartStatus"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'vendor/echarts/echarts.min.js' %}"></script>
+<script>
+(function () {
+  var GREEN = "#2f6f4f", LIGHT = "#7fb69a", ORANGE = "#f2a65a";
+  var charts = {};
+
+  function initChart(idInDom) {
+    var el = document.getElementById(idInDom);
+    if (!charts[idInDom]) { charts[idInDom] = echarts.init(el); }
+    return charts[idInDom];
+  }
+
+  function emptyOption(text, color) {
+    return {
+      title: { text: text, left: "center", top: "middle", textStyle: { color: "#9aa8a0", fontSize: 14, fontWeight: "normal" } }
+    };
+  }
+
+  async function loadMonthly() {
+    var res = await PetCare.api("/api/stats/monthly/");
+    var chart = initChart("chartMonthly");
+    if (!res.status) { chart.setOption(emptyOption("加载失败")); return; }
+    var labels = res.data.labels, values = res.data.values;
+    var total = values.reduce(function (a, b) { return a + b; }, 0);
+    if (!total) { chart.setOption(emptyOption("暂无可统计数据")); return; }
+    chart.setOption({
+      tooltip: { trigger: "axis" },
+      grid: { left: 46, right: 24, top: 24, bottom: 36 },
+      xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: "#dfe7e2" } }, axisLabel: { color: "#6b7a72" } },
+      yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef2ef" } }, axisLabel: { color: "#6b7a72" } },
+      series: [{
+        name: "预约量", type: "line", smooth: true, symbolSize: 7,
+        data: values,
+        lineStyle: { width: 3, color: GREEN },
+        itemStyle: { color: GREEN },
+        areaStyle: { color: "rgba(47,111,79,.12)" },
+      }],
+    }, true);
+  }
+
+  async function loadSpecies() {
+    var res = await PetCare.api("/api/stats/species/");
+    var chart = initChart("chartSpecies");
+    if (!res.status) { chart.setOption(emptyOption("加载失败")); return; }
+    if (!res.data.total) { chart.setOption(emptyOption("暂无宠物档案")); return; }
+    chart.setOption({
+      tooltip: { trigger: "item", formatter: "{b}: {c} 只 ({d}%)" },
+      legend: { bottom: 0, icon: "circle", textStyle: { color: "#6b7a72", fontSize: 12 } },
+      color: [GREEN, LIGHT, ORANGE, "#5b8fc9", "#b07fc4"],
+      series: [{
+        type: "pie", radius: ["42%", "68%"], center: ["50%", "44%"],
+        data: res.data.data,
+        label: { formatter: "{b}\n{c}", color: "#47524d", fontSize: 12 },
+        itemStyle: { borderColor: "#fff", borderWidth: 2 },
+      }],
+    }, true);
+  }
+
+  async function loadService() {
+    var res = await PetCare.api("/api/stats/services/");
+    var chart = initChart("chartService");
+    if (!res.status) { chart.setOption(emptyOption("加载失败")); return; }
+    if (!res.data.data.length) { chart.setOption(emptyOption("暂无预约数据")); return; }
+    var names = res.data.data.map(function (i) { return i.name; });
+    var values = res.data.data.map(function (i) { return i.value; });
+    chart.setOption({
+      tooltip: { trigger: "axis" },
+      grid: { left: 90, right: 24, top: 20, bottom: 30 },
+      xAxis: { type: "category", data: names, axisLabel: { color: "#6b7a72", interval: 0 } },
+      yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: "#eef2ef" } } },
+      series: [{
+        name: "使用次数", type: "bar", barWidth: 26,
+        data: values,
+        itemStyle: { color: GREEN, borderRadius: [6, 6, 0, 0] },
+        label: { show: true, position: "top", color: "#47524d" },
+      }],
+    }, true);
+  }
+
+  async function loadStatus() {
+    var res = await PetCare.api("/api/stats/status/");
+    var chart = initChart("chartStatus");
+    if (!res.status) { chart.setOption(emptyOption("加载失败")); return; }
+    var total = res.data.data.reduce(function (a, b) { return a + b.value; }, 0);
+    if (!total) { chart.setOption(emptyOption("暂无预约数据")); return; }
+    chart.setOption({
+      tooltip: { trigger: "item", formatter: "{b}: {c} 单 ({d}%)" },
+      legend: { bottom: 0, icon: "circle", textStyle: { color: "#6b7a72", fontSize: 12 } },
+      color: ["#f2a65a", GREEN, "#9aa8a0", "#d98b86"],
+      series: [{
+        type: "pie", roseType: "radius", radius: ["30%", "66%"], center: ["50%", "44%"],
+        data: res.data.data,
+        label: { color: "#47524d", fontSize: 12 },
+        itemStyle: { borderColor: "#fff", borderWidth: 2 },
+      }],
+    }, true);
+  }
+
+  function loadAll() {
+    loadMonthly();
+    loadSpecies();
+    loadService();
+    loadStatus();
+  }
+
+  document.getElementById("btnReload").addEventListener("click", function () {
+    loadAll();
+    PetCare.toast("已刷新", "info");
+  });
+
+  window.addEventListener("resize", function () {
+    Object.keys(charts).forEach(function (k) { charts[k].resize(); });
+  });
+
+  loadAll();
+})();
+</script>
+{% endblock %}

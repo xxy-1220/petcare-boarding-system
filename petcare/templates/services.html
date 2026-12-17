@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  服务项目列表页：名称/价格/计价单位（按天或按次）/时长。
+  「按天」的服务会占用床位，「按次」的不会，这一列直接决定预约时是否分房。
+-->
+{% block title %}服务项目{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>服务项目</h2>
+    <div class="sub">寄养、洗护、接送等服务的计价规则</div>
+  </div>
+  <button class="btn btn-success" id="btnCreate">新增服务</button>
+</div>
+
+<div class="card-soft p-3">
+  <div class="toolbar">
+    <input class="form-control search-box" id="keyword" placeholder="按服务名称搜索">
+    <button class="btn btn-outline-success" id="btnSearch">搜索</button>
+    <button class="btn btn-outline-secondary" id="btnReset">重置</button>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table app-table">
+      <thead>
+      <tr><th>服务名称</th><th>单价</th><th>计价单位</th><th>服务时长</th><th class="text-end">操作</th></tr>
+      </thead>
+      <tbody id="tbody">
+      <tr><td colspan="5" class="text-center text-muted py-4">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination-bar" id="pager"></div>
+</div>
+
+<div class="modal fade" id="serviceModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="serviceForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalTitle">新增服务</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="f-name">服务名称 <span class="text-danger">*</span></label>
+            <input class="form-control" id="f-name" name="name" maxlength="20" placeholder="如 标准寄养">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="f-price">单价（元）</label>
+            <input class="form-control" id="f-price" name="price" type="number" step="0.01" min="0">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="f-unit">计价单位</label>
+            <select class="form-select" id="f-unit" name="unit">
+              <option value="day">每天</option>
+              <option value="once">每次</option>
+            </select>
+          </div>
+          <div class="mb-1">
+            <label class="form-label" for="f-duration_hours">服务时长（小时）</label>
+            <input class="form-control" id="f-duration_hours" name="duration_hours" type="number" min="1" value="24">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  var page = 1, keyword = "", editId = null, rows = {};
+  var form = document.getElementById("serviceForm");
+  var tbody = document.getElementById("tbody");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  async function load(p) {
+    page = p || 1;
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">加载中…</td></tr>';
+    var res = await PetCare.api("/api/services/?page=" + page + "&q=" + encodeURIComponent(keyword));
+    if (!res.status) { tbody.innerHTML = ""; PetCare.toast("加载失败", "err"); return; }
+    rows = {};
+    var html = "";
+    res.data.items.forEach(function (s) {
+      rows[s.id] = s;
+      html += "<tr>" +
+        "<td class='fw-semibold'>" + esc(s.name) + "</td>" +
+        "<td>¥" + esc(s.price) + "</td>" +
+        "<td>" + esc(s.unit_display) + "</td>" +
+        "<td>" + s.duration_hours + " 小时</td>" +
+        "<td class='text-end'>" +
+          "<button class='btn btn-sm btn-outline-success me-1' data-act='edit' data-id='" + s.id + "'>编辑</button>" +
+          "<button class='btn btn-sm btn-outline-danger' data-act='del' data-id='" + s.id + "'>删除</button>" +
+        "</td></tr>";
+    });
+    if (!html) { html = "<tr><td colspan='5' class='text-center text-muted py-4'>没有匹配的服务项目</td></tr>"; }
+    tbody.innerHTML = html;
+    PetCare.renderPager(res.data.page, document.getElementById("pager"), load);
+  }
+
+  function openCreate() {
+    editId = null;
+    form.reset();
+    PetCare.clearErrors(form);
+    document.getElementById("f-duration_hours").value = 24;
+    document.getElementById("modalTitle").textContent = "新增服务";
+    PetCare.openModal("serviceModal");
+  }
+
+  function openEdit(id) {
+    var s = rows[id];
+    if (!s) { return; }
+    editId = id;
+    PetCare.clearErrors(form);
+    form.querySelector('[name="name"]').value = s.name;
+    form.querySelector('[name="price"]').value = s.price;
+    form.querySelector('[name="unit"]').value = s.unit;
+    form.querySelector('[name="duration_hours"]').value = s.duration_hours;
+    document.getElementById("modalTitle").textContent = "编辑服务";
+    PetCare.openModal("serviceModal");
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var url = editId ? "/api/services/" + editId + "/save/" : "/api/services/save/";
+    var res = await PetCare.submitForm(form, url);
+    if (res.status) {
+      PetCare.toast(editId ? "修改成功" : "新增成功");
+      PetCare.closeModal("serviceModal");
+      load(page);
+    }
+  });
+
+  tbody.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-act]");
+    if (!btn) { return; }
+    var id = btn.getAttribute("data-id");
+    if (btn.getAttribute("data-act") === "edit") {
+      openEdit(id);
+    } else {
+      if (!confirm("确定删除这个服务项目吗？")) { return; }
+      PetCare.api("/api/services/" + id + "/delete/", { method: "POST" }).then(function (res) {
+        if (res.status) { PetCare.toast("已删除"); load(page); }
+        else { PetCare.toast((res.error.__all__ || ["删除失败"])[0], "err"); }
+      });
+    }
+  });
+
+  document.getElementById("btnCreate").addEventListener("click", openCreate);
+  document.getElementById("btnSearch").addEventListener("click", function () {
+    keyword = document.getElementById("keyword").value.trim();
+    load(1);
+  });
+  document.getElementById("keyword").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { keyword = this.value.trim(); load(1); }
+  });
+  document.getElementById("btnReset").addEventListener("click", function () {
+    document.getElementById("keyword").value = "";
+    keyword = "";
+    load(1);
+  });
+
+  load(1);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "portal_base.html" %}
+<!--
+  【文件说明】
+  客户「我的资料」：修改姓名与住址。手机号不在这里改（它是档案归属凭据，只能门店改）。
+-->
+{% block title %}我的资料{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>我的资料</h2>
+    <div class="sub">姓名和住址可以自己改；手机号决定档案归属，需联系门店修改</div>
+  </div>
+</div>
+
+<div class="portal-grid">
+  <div class="card-soft p-3">
+    <div class="fw-semibold mb-3">编辑资料</div>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<div class="form-text small text-muted">{{ field.help_text }}</div>{% endif %}
+          {% for e in field.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <button class="btn btn-success w-100" type="submit">保存</button>
+    </form>
+  </div>
+
+  <div>
+    <div class="card-soft p-3 mb-3">
+      <div class="fw-semibold mb-2">账号信息</div>
+      <div class="d-flex justify-content-between py-1 border-bottom">
+        <span class="text-muted small">登录账号</span><span>{{ request.user.username }}</span>
+      </div>
+      <div class="d-flex justify-content-between py-1 border-bottom">
+        <span class="text-muted small">手机号</span>
+        <span>{{ owner.phone }}<span class="text-muted small">（不可自助修改）</span></span>
+      </div>
+      <div class="d-flex justify-content-between py-1 border-bottom">
+        <span class="text-muted small">当前住址</span>
+        <span class="text-end">{{ owner.address|default:"未填写" }}</span>
+      </div>
+      <div class="d-flex justify-content-between py-1">
+        <span class="text-muted small">名下宠物</span><span>{{ owner.pets.count }} 只</span>
+      </div>
+    </div>
+
+    <div class="card-soft p-3">
+      <div class="fw-semibold mb-2">为什么住址重要</div>
+      <ul class="small text-muted ps-3 mb-0" style="line-height:1.9">
+        <li>选「宠物接送」服务时，门店要按这个地址上门。</li>
+        <li>地址仅用于门店服务，不会展示给其他客户。</li>
+        <li>手机号是档案归属凭据，改号请带证件到门店办理。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

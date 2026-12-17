@@ -1,0 +1,75 @@
+{% extends "portal_base.html" %}
+<!--
+  【文件说明】
+  客户「我的宠物」：一页完成新增/编辑/删除，支持上传照片。
+  已有预约记录的宠物删不掉（外键 PROTECT），页面会给出提示。
+-->
+{% block title %}我的宠物{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>我的宠物</h2>
+    <div class="sub">档案自己维护，预约时直接从这里选</div>
+  </div>
+</div>
+
+<div class="portal-grid">
+  <div class="card-soft p-3">
+    <div class="fw-semibold mb-3">已登记 {{ pets|length }} 只</div>
+
+    {% for pet in pets %}
+      <div class="pet-tile">
+        {% if pet.photo %}
+          <img src="{{ pet.photo.url }}" alt="{{ pet.name }}">
+        {% else %}
+          <div class="ph">暂无照片</div>
+        {% endif %}
+        <div class="meta">
+          <h3>{{ pet.name }} <span class="text-muted small fw-normal">{{ pet.get_species_display }}</span></h3>
+          <p>
+            {{ pet.breed|default:"未填品种" }}{% if pet.weight %} · {{ pet.weight }} kg{% endif %}{% if pet.birthday %} · 生日 {{ pet.birthday }}{% endif %}
+          </p>
+          {% if pet.note %}<p class="text-muted">{{ pet.note }}</p>{% endif %}
+        </div>
+        <div class="pet-actions">
+          <a class="btn btn-sm btn-outline-success" href="{% url 'portal_pets' %}?edit={{ pet.id }}">编辑</a>
+          <form method="post" onsubmit="return confirm('确定删除这只宠物吗？');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id" value="{{ pet.id }}">
+            <button class="btn btn-sm btn-outline-danger" type="submit">删除</button>
+          </form>
+        </div>
+      </div>
+    {% empty %}
+      <div class="text-muted small py-5 text-center">还没有宠物，先在右侧登记一只吧</div>
+    {% endfor %}
+  </div>
+
+  <div class="card-soft p-3">
+    <div class="fw-semibold mb-3">{% if editing %}编辑「{{ editing.name }}」{% else %}新增宠物{% endif %}</div>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">
+            {{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}
+          </label>
+          {{ field }}
+          {% for e in field.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+
+      <button class="btn btn-success w-100" type="submit">保存</button>
+      {% if editing %}
+        <a class="btn btn-light w-100 mt-2" href="{% url 'portal_pets' %}">取消编辑</a>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}

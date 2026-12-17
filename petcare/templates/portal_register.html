@@ -1,0 +1,64 @@
+<!--
+  【文件说明】
+  客户注册页：账号/密码/姓名/手机号/住址（选填）/已在店登记的宠物名。
+  老客户（手机号门店已有档案）必须填对一只名下宠物名才能认领原档案。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客户注册 · 毛孩子寄养管家</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+  <style>
+    .auth-card { max-height: none; }
+    .form-text { font-size: 12px; color: #8a978f; }
+  </style>
+</head>
+<body class="auth-body">
+<div class="auth-wrap">
+  <div class="auth-brand">
+    <div class="auth-logo">🐾</div>
+    <h1>注册客户账号</h1>
+    <p class="auth-slogan">注册后即可自助预约寄养、维护宠物档案</p>
+    <ul class="auth-points">
+      <li>老客户：手机号已在门店登记，填一只宠物名即可绑定原有档案</li>
+      <li>新客户：手机号没登记过，直接创建新档案</li>
+      <li>一个手机号只能注册一个账号</li>
+    </ul>
+  </div>
+
+  <div class="auth-card">
+    <h2>创建账号</h2>
+    <p class="auth-sub">已有账号？<a href="{% url 'portal_login' %}">直接登录</a></p>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">
+            {{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}
+          </label>
+          {{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for e in field.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+
+      <button class="btn btn-success w-100 py-2" type="submit">注册并登录</button>
+    </form>
+
+    <div class="auth-links">
+      <a href="{% url 'portal_login' %}">已有账号，返回登录 →</a>
+      <a href="/query/">只查状态、不注册 →</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

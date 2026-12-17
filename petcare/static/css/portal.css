@@ -1,0 +1,96 @@
+/*
+  【文件说明】
+  客户中心样式：卡片式首页、房位徽标、预约卡片、移动端自适应。
+  配合 templates/portal_base.html 使用。
+*/
+
+/* 客户中心（portal）：与门店主色一致的独立视觉层 */
+.auth-body {
+  min-height: 100vh;
+  margin: 0;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 15% 8%, #e4f0e8, #f4f7f5 60%);
+}
+
+.auth-wrap {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  width: 100%;
+  max-width: 1040px;
+  background: #fff;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(30, 70, 50, .14);
+}
+
+.auth-brand {
+  padding: 52px 46px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(150deg, #245840, #3d8a64 70%);
+}
+
+.auth-logo { font-size: 44px; line-height: 1; margin-bottom: 14px; }
+.auth-brand h1 { font-size: 26px; font-weight: 700; margin: 0 0 10px; }
+.auth-slogan { font-size: 14px; color: rgba(255, 255, 255, .78); margin-bottom: 28px; }
+.auth-points { list-style: none; padding: 0; margin: 0; font-size: 13.5px; color: rgba(255, 255, 255, .9); }
+.auth-points li { position: relative; padding-left: 20px; margin-bottom: 12px; }
+.auth-points li::before {
+  content: "";
+  position: absolute; left: 0; top: 6px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #a9e3c2;
+}
+
+.auth-card { padding: 46px 40px 36px; }
+.auth-card h2 { font-size: 21px; font-weight: 700; color: #24312c; margin-bottom: 6px; }
+.auth-sub { font-size: 13px; color: #7c8a83; margin-bottom: 26px; }
+.auth-sub a, .auth-links a { color: #2f6f4f; text-decoration: none; font-weight: 600; }
+
+.captcha-row { display: flex; gap: 10px; align-items: stretch; }
+.captcha-row input { flex: 1; }
+.captcha-img {
+  height: 42px; width: 118px; object-fit: cover;
+  border-radius: 8px; border: 1px solid #dde5df; cursor: pointer; background: #f7faf8;
+}
+
+.auth-links {
+  margin-top: 26px; padding-top: 18px; border-top: 1px dashed #e6ece8;
+  display: flex; flex-direction: column; gap: 10px; font-size: 12.5px;
+}
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
+.stat-tile {
+  background: #fff; border: 1px solid #e8eeea; border-radius: 14px;
+  padding: 18px 20px; box-shadow: 0 6px 18px rgba(35, 75, 55, .05);
+}
+.stat-tile .k { font-size: 12px; color: #7b8a82; }
+.stat-tile .v { font-size: 26px; font-weight: 700; color: #245840; line-height: 1.2; margin-top: 4px; }
+
+.portal-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 22px; align-items: start; }
+.pet-tile {
+  display: flex; gap: 14px; align-items: center;
+  border: 1px solid #e8eeea; border-radius: 14px; padding: 14px; background: #fff;
+  margin-bottom: 12px;
+}
+.pet-tile img, .pet-tile .ph {
+  width: 62px; height: 62px; border-radius: 12px; object-fit: cover; flex: 0 0 62px;
+  background: #eef3ef; display: flex; align-items: center; justify-content: center;
+  color: #a9b6ae; font-size: 11px; border: 1px solid #e2e9e4;
+}
+.pet-tile .meta { flex: 1; min-width: 0; }
+.pet-tile .meta h3 { font-size: 15px; font-weight: 700; margin: 0 0 4px; color: #24312c; }
+.pet-tile .meta p { margin: 0; font-size: 12.5px; color: #7c8a83; }
+.pet-actions { display: flex; gap: 6px; }
+
+@media (max-width: 900px) {
+  .auth-wrap { grid-template-columns: 1fr; }
+  .auth-brand { display: none; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .portal-grid { grid-template-columns: 1fr; }
+}

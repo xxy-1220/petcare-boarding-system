@@ -1,0 +1,75 @@
+<!--
+  【文件说明】
+  店员侧母版模板：所有店员页面都 extends 这个文件。
+  包含：左侧导航（首页/主人/宠物/房间/服务/预约/统计/消息提醒+未读角标）、
+  顶部用户区、toast 提示容器、CSRF token 的 meta（app.js 从这里读）。
+  改导航只需要改这一处，所有页面同步生效。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}宠物寄养管理系统{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg app-navbar">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">
+      <span class="brand-dot"></span> 毛孩子寄养管家
+    </a>
+    <div class="ms-auto d-flex align-items-center gap-3">
+      <!-- 顶部下拉菜单：档案管理四个模块 + 客户查询入口（任务书要求"至少一处使用下拉菜单"） -->
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false">
+          档案管理
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+          <li><a class="dropdown-item" href="/owners/">主人档案</a></li>
+          <li><a class="dropdown-item" href="/pets/">宠物档案</a></li>
+          <li><a class="dropdown-item" href="/rooms/">房间管理</a></li>
+          <li><a class="dropdown-item" href="/services/">服务项目</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="/query/" target="_blank">客户自助查询页 ↗</a></li>
+        </ul>
+      </div>
+      <span class="text-white-50 small d-none d-md-inline">当前店员</span>
+      <span class="text-white fw-semibold">{{ request.user.username }}</span>
+      <a class="btn btn-sm btn-outline-light" href="{% url 'logout' %}">退出登录</a>
+    </div>
+  </div>
+</nav>
+
+<div class="app-shell">
+  <aside class="app-sidebar">
+    <div class="sidebar-title">工作台</div>
+    <nav class="nav flex-column gap-1">
+      <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="/">首页看板</a>
+      <a class="nav-link {% if request.path == '/notices/' %}active{% endif %}" href="/notices/">消息提醒{% if unread_notice_count %}<span class="nav-badge">{{ unread_notice_count }}</span>{% endif %}</a>
+      <a class="nav-link {% if request.path == '/bookings/' %}active{% endif %}" href="/bookings/">寄养预约{% if pending_customer_count %}<span class="nav-badge">{{ pending_customer_count }}</span>{% endif %}</a>
+      <a class="nav-link {% if request.path == '/pets/' %}active{% endif %}" href="/pets/">宠物档案</a>
+      <a class="nav-link {% if request.path == '/owners/' %}active{% endif %}" href="/owners/">主人档案</a>
+      <a class="nav-link {% if request.path == '/rooms/' %}active{% endif %}" href="/rooms/">房间管理</a>
+      <a class="nav-link {% if request.path == '/services/' %}active{% endif %}" href="/services/">服务项目</a>
+      <a class="nav-link {% if request.path == '/stats/' %}active{% endif %}" href="/stats/">数据统计</a>
+      <a class="nav-link" href="/query/" target="_blank">客户查询页 ↗</a>
+    </nav>
+    <div class="sidebar-foot">Django 课程设计 · 2026</div>
+  </aside>
+
+  <main class="app-main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<div id="toastArea" class="toast-area"></div>
+
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'js/app.js' %}"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

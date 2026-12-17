@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  店员首页：今日概览卡片 + 客户待确认预约提醒 + 各模块快捷入口。
+  数据由 core.views.index_view 传入（待办数量来自 StaffNotice 未读统计）。
+-->
+{% block title %}首页看板 · 毛孩子寄养管家{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>首页看板</h2>
+    <div class="sub">今日经营概览与最近寄养动态</div>
+  </div>
+  <a class="btn btn-success" href="/bookings/">去开单</a>
+</div>
+
+{% if pending_customer_count %}
+<div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between py-2 mb-3">
+  <div><b>待办提醒：</b>有 {{ pending_customer_count }} 条客户自助预约等待门店确认</div>
+  <a class="btn btn-sm btn-warning" href="/bookings/?pending=1">去处理 →</a>
+</div>
+{% endif %}
+
+{% if notices %}
+<div class="card-soft p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="fw-bold small">最新未读提醒</div>
+    <a class="small text-decoration-none text-success" href="/notices/">全部提醒 →</a>
+  </div>
+  {% for n in notices %}
+  <div class="d-flex justify-content-between flex-wrap gap-2 small py-1 border-bottom">
+    <span><span class="notice-dot"></span>{{ n.title }}</span>
+    <span class="text-muted">{{ n.created_at|date:"m-d H:i" }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card">
+      <div class="label">宠物档案</div>
+      <div class="value">{{ stats.pet_total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card">
+      <div class="label">主人档案</div>
+      <div class="value">{{ stats.owner_total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card">
+      <div class="label">房间总数</div>
+      <div class="value">{{ stats.room_total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card accent">
+      <div class="label">在住</div>
+      <div class="value">{{ stats.staying }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card">
+      <div class="label">待入住</div>
+      <div class="value">{{ stats.pending }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="stat-card">
+      <div class="label">今日新增预约</div>
+      <div class="value">{{ stats.today_booking }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card-soft overflow-hidden">
+  <div class="px-4 py-3 border-bottom d-flex align-items-center justify-content-between">
+    <div class="fw-bold small">最近 6 条预约</div>
+    <a class="small text-decoration-none text-success" href="/bookings/">查看全部</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table app-table">
+      <thead>
+      <tr>
+        <th>宠物</th><th>主人</th><th>房间</th><th>服务</th><th>入住</th><th>离店</th><th>金额</th><th>状态</th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for b in recent %}
+      <tr>
+        <td class="fw-semibold">{{ b.pet.name }}</td>
+        <td>{{ b.pet.owner.name }}</td>
+        <td>{{ b.room.code|default:"—" }}</td>
+        <td>{{ b.service.name }}</td>
+        <td>{{ b.check_in|date:"Y-m-d" }}</td>
+        <td>{{ b.check_out|date:"Y-m-d" }}</td>
+        <td>¥{{ b.amount }}</td>
+        <td><span class="status-pill status-{{ b.status }}">{{ b.get_status_display }}</span></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="text-center text-muted py-4">还没有预约记录，去「寄养预约」创建第一条吧</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

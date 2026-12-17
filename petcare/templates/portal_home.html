@@ -1,0 +1,91 @@
+{% extends "portal_base.html" %}
+<!--
+  【文件说明】
+  客户首页：宠物数/预约数/待入住/在住/累计消费五项统计，
+  加「按日期查看房位余量」（默认今天，可切未来 30 天），以及最近 5 条预约。
+-->
+{% block title %}我的主页{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>你好，{{ owner.name }}</h2>
+    <div class="sub">手机号 {{ owner.phone }} · 名下 {{ stats.pet_total }} 只毛孩子</div>
+  </div>
+  <a class="btn btn-success" href="{% url 'portal_booking' %}">＋ 新建预约</a>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-tile"><div class="k">我的宠物</div><div class="v">{{ stats.pet_total }}</div></div>
+  <div class="stat-tile"><div class="k">待入住</div><div class="v">{{ stats.pending }}</div></div>
+  <div class="stat-tile"><div class="k">正在寄养</div><div class="v">{{ stats.staying }}</div></div>
+  <div class="stat-tile"><div class="k">累计消费（元）</div><div class="v">{{ stats.spent }}</div></div>
+</div>
+
+<div class="card-soft p-3 mb-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div class="fw-semibold">房位余量（{{ selected|date:"Y-m-d" }} 起）</div>
+    <a class="small text-decoration-none" href="{% url 'portal_booking' %}">按日期预约 →</a>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    {% for day, label in quick %}
+      <a class="btn btn-sm {% if day == selected %}btn-success{% else %}btn-outline-secondary{% endif %}"
+         href="?d={{ day|date:'Y-m-d' }}">{{ label }}</a>
+    {% endfor %}
+    <form method="get">
+      <input type="date" class="form-control form-control-sm" name="d"
+             value="{{ selected|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}"
+             onchange="this.form.submit()">
+    </form>
+  </div>
+
+  <div class="row g-2">
+    {% for r in availability.rooms %}
+      <div class="col-6 col-md-4">
+        <div class="border rounded-3 p-3">
+          <div class="small text-muted">{{ r.label }}</div>
+          <div class="fw-bold {% if r.remaining > 0 %}text-success{% else %}text-danger{% endif %}">
+            余 {{ r.remaining }} / {{ r.total }}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="small text-muted mt-2">
+    合计余位 {{ availability.remaining }} / {{ availability.total }} 个床位（不含隔离房）。
+    床位从入住当天起才占用，还没到入住日的预约不占今天的位子。
+  </div>
+</div>
+
+<div class="card-soft p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="fw-semibold">最近预约</div>
+    <a class="small text-decoration-none" href="{% url 'portal_bookings' %}">查看全部 →</a>
+  </div>
+
+  {% if recent %}
+  <div class="table-responsive">
+    <table class="table app-table mb-0">
+      <thead>
+      <tr><th>宠物</th><th>服务</th><th>入住</th><th>离店</th><th>金额</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+      {% for b in recent %}
+        <tr>
+          <td class="fw-semibold">{{ b.pet.name }}</td>
+          <td>{{ b.service.name }}</td>
+          <td>{{ b.check_in }}</td>
+          <td>{{ b.check_out }}</td>
+          <td>¥{{ b.amount }}</td>
+          <td><span class="status-pill status-{{ b.status }}">{{ b.get_status_display }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="text-muted small py-4 text-center">还没有预约记录，点右上角「新建预约」开始吧</div>
+  {% endif %}
+</div>
+{% endblock %}

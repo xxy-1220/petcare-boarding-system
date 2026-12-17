@@ -1,0 +1,177 @@
+{% extends "portal_base.html" %}
+<!--
+  【文件说明】
+  客户自助预约页：选宠物、选服务、选日期，右侧实时显示该时段各类房位余量。
+  提交前会过三道闸：预约总量上限 → 房位是否够（自动分房）→ 模型层时段重叠校验。
+-->
+{% block title %}新建预约{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>新建预约</h2>
+    <div class="sub">选宠物、选服务、填日期，房间由系统按物种和体重自动分配</div>
+  </div>
+</div>
+
+{{ availability|json_script:"availData" }}
+
+<div class="portal-grid">
+  <div class="card-soft p-3">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for e in field.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+
+      <div class="alert alert-light border small mb-3" id="priceHint">选择服务与日期后，这里会显示预估金额</div>
+      {% if capacity.full %}
+        <div class="alert alert-warning py-2 small">
+          本店未完成预约已达上限 {{ capacity.limit }} 单，暂不接收新预约，请处理完现有预约后再约或联系门店。
+        </div>
+      {% endif %}
+      <button class="btn btn-success w-100" type="submit" {% if capacity.full %}disabled{% endif %}>提交预约</button>
+    </form>
+  </div>
+
+  <div>
+    <div class="card-soft p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="fw-semibold">本店预约容量</div>
+        <div class="small text-muted">{{ capacity.used }} / {{ capacity.limit }} 单</div>
+      </div>
+      <div class="progress" style="height:8px">
+        <div class="progress-bar {% if capacity.full %}bg-danger{% else %}bg-success{% endif %}"
+             role="progressbar" style="width: {% widthratio capacity.used capacity.limit 100 %}%"></div>
+      </div>
+      <div class="form-text mt-2">
+        「待入住」和「在住」都算占用。床位按入住日期占，预约单数另有总上限，
+        两者一起才能保证到店当天不会住不下。
+      </div>
+    </div>
+
+    <div class="card-soft p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="fw-semibold">该时段房位</div>
+        <div class="small text-muted" id="availRange"></div>
+      </div>
+      <div id="availBox" class="small"></div>
+      <div class="form-text mt-2">数字为「剩余 / 总床位」，选中入住和离店日期后自动刷新。</div>
+    </div>
+
+    <div class="card-soft p-3 mb-3">
+      <div class="fw-semibold mb-2">预约说明</div>
+      <ul class="small text-muted ps-3 mb-0" style="line-height:1.9">
+        <li>猫安排猫舍；狗按体重安排小/大型犬房。</li>
+        <li>寄养按天计费（单价 × 天数），洗护/接送按次计费。</li>
+        <li>同一只宠物同一时段不能重复预约。</li>
+        <li>提交后状态为「待入住」，门店确认后转为「在住」。</li>
+        <li>「待入住」「在住」的预约可自助取消。</li>
+      </ul>
+    </div>
+
+    <div class="card-soft p-3">
+      <div class="fw-semibold mb-2">服务价目</div>
+      {% for s in form.service.field.queryset %}
+        <div class="d-flex justify-content-between border-bottom py-1 small">
+          <span>{{ s.name }}</span>
+          <span class="text-success fw-semibold">¥{{ s.price }} / {{ s.get_unit_display }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  var prices = {
+    {% for s in form.service.field.queryset %}
+      "{{ s.id }}": { price: {{ s.price }}, unit: "{{ s.unit }}" }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  };
+  var service = document.getElementById("id_service");
+  var ci = document.getElementById("id_check_in");
+  var co = document.getElementById("id_check_out");
+  var hint = document.getElementById("priceHint");
+
+  function update() {
+    if (!service || !ci || !co) { return; }
+    var s = prices[service.value];
+    if (!s || !ci.value || !co.value) {
+      hint.textContent = "选择服务与日期后，这里会显示预估金额";
+      return;
+    }
+    var days = Math.round((new Date(co.value) - new Date(ci.value)) / 86400000);
+    if (!(days > 0)) {
+      hint.innerHTML = "<span class='text-danger'>离店日期需晚于入住日期</span>";
+      return;
+    }
+    var amount = s.unit === "day" ? s.price * days : s.price;
+    hint.innerHTML = "预估金额：<b class='text-success'>¥" + amount.toFixed(2) + "</b>（" +
+      (s.unit === "day" ? s.price + " 元/天 × " + days + " 天" : "按次计费") + "）";
+  }
+
+  [service, ci, co].forEach(function (el) {
+    if (!el) { return; }
+    el.addEventListener("change", update);
+    el.addEventListener("input", update);
+  });
+
+  var availBox = document.getElementById("availBox");
+  var availRange = document.getElementById("availRange");
+  var availDataEl = document.getElementById("availData");
+
+  function renderAvail(av) {
+    if (!availBox) { return; }
+    var html = av.rooms.map(function (r) {
+      var cls = r.remaining > 0 ? "text-success" : "text-danger";
+      return "<div class='d-flex justify-content-between py-1 border-bottom'>" +
+        "<span>" + r.label + "</span>" +
+        "<span class='" + cls + " fw-semibold'>余 " + r.remaining + " / " + r.total + "</span></div>";
+    }).join("");
+    html += "<div class='d-flex justify-content-between pt-2'>" +
+      "<span class='fw-semibold'>合计</span>" +
+      "<span class='fw-semibold'>余 " + av.remaining + " / " + av.total + "</span></div>";
+    availBox.innerHTML = html;
+  }
+
+  async function refreshAvail() {
+    if (!ci || !co || !ci.value || !co.value) { return; }
+    try {
+      var resp = await fetch("/portal/api/availability/?check_in=" + ci.value + "&check_out=" + co.value, {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" }
+      });
+      var body = await resp.json();
+      if (body.status) {
+        renderAvail(body.data);
+        if (availRange) { availRange.textContent = ci.value + " ~ " + co.value; }
+      }
+    } catch (err) {
+      // 房位查询失败不影响正常提交流程
+    }
+  }
+
+  [ci, co].forEach(function (el) {
+    if (!el) { return; }
+    el.addEventListener("change", refreshAvail);
+  });
+
+  if (availDataEl) {
+    try { renderAvail(JSON.parse(availDataEl.textContent)); } catch (err) {}
+  }
+  update();
+  refreshAvail();
+})();
+</script>
+{% endblock %}

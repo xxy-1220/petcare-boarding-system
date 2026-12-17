@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  宠物档案列表页：支持照片、按宠物名/主人/手机号/品种搜索。
+  顶部有「Excel 批量导入」按钮：弹窗里用绿色按钮直接打开项目目录里的模板，
+  填好后再上传（/api/pets/import/）。模板固定路径由 archive/views.py 的 fixed_template_path() 决定。
+-->
+{% block title %}宠物档案{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>宠物档案</h2>
+    <div class="sub">宠物基础信息、照片与所属主人</div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-success" id="btnImport">Excel 批量导入</button>
+    <button class="btn btn-success" id="btnCreate">新增宠物</button>
+  </div>
+</div>
+
+<div class="card-soft p-3">
+  <div class="toolbar">
+    <input class="form-control search-box" id="keyword" placeholder="按宠物名 / 主人 / 手机号 / 品种搜索">
+    <button class="btn btn-outline-success" id="btnSearch">搜索</button>
+    <button class="btn btn-outline-secondary" id="btnReset">重置</button>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table app-table">
+      <thead>
+      <tr>
+        <th>照片</th><th>宠物名</th><th>主人</th><th>物种</th><th>品种</th>
+        <th>出生日期</th><th>体重</th><th class="text-end">操作</th>
+      </tr>
+      </thead>
+      <tbody id="tbody">
+      <tr><td colspan="8" class="text-center text-muted py-4">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination-bar" id="pager"></div>
+</div>
+
+<div class="modal fade" id="petModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <form id="petForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalTitle">新增宠物</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="f-owner">所属主人 <span class="text-danger">*</span></label>
+              <select class="form-select" id="f-owner" name="owner">
+                <option value="">请选择主人</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-name">宠物名 <span class="text-danger">*</span></label>
+              <input class="form-control" id="f-name" name="name" maxlength="20">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-species">物种</label>
+              <select class="form-select" id="f-species" name="species">
+                <option value="cat">猫</option>
+                <option value="dog">狗</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-breed">品种</label>
+              <input class="form-control" id="f-breed" name="breed" maxlength="30">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-birthday">出生日期</label>
+              <input class="form-control" id="f-birthday" name="birthday" type="date">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-weight">体重（kg）</label>
+              <input class="form-control" id="f-weight" name="weight" type="number" step="0.01" min="0">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-photo">照片</label>
+              <input class="form-control" id="f-photo" name="photo" type="file" accept="image/*">
+              <div class="mt-2" id="photoPreviewWrap"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-note">备注</label>
+              <textarea class="form-control" id="f-note" name="note" rows="2" maxlength="200"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Excel 批量导入宠物</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-light border small mb-3">
+          第一行表头需依次为：<b>主人姓名、手机号、宠物名、物种、品种、体重、备注</b><br>
+          物种一列只支持填「猫」或「狗」（本系统只承接猫狗寄养），填其他内容该行会报错并跳过。<br>
+          系统按「手机号 + 宠物名」判重，已存在的记录会自动跳过；手机号与宠物名重复者不会重复创建。
+          <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-success" id="btnOpenTemplate">
+              打开项目文件夹里的模板（填这一份）
+            </button>
+          </div>
+          <div class="mt-1 d-flex align-items-center gap-2">
+            <code class="small flex-grow-1 text-break" id="templatePath">{{ template_path }}</code>
+            <button type="button" class="btn btn-sm btn-outline-secondary"
+                    onclick="navigator.clipboard.writeText(document.getElementById('templatePath').textContent); this.textContent='已复制';">
+              复制路径
+            </button>
+          </div>
+          <div class="text-muted mt-1">
+            点上面的绿色按钮会直接用 Excel 打开这个路径的文件，填完保存写回的就是它，
+            整个流程只有这一份文件，不存在"另一份副本没同步"的问题。
+          </div>
+        </div>
+        <form id="importForm">
+          <input class="form-control" type="file" name="file" accept=".xlsx">
+          <div class="mt-3" id="importResult"></div>
+          <div class="mt-3 text-end">
+            <button class="btn btn-success" type="submit">开始导入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  var page = 1, keyword = "", editId = null, rows = {}, ownerOptions = null;
+  var form = document.getElementById("petForm");
+  var tbody = document.getElementById("tbody");
+  var ownerSelect = document.getElementById("f-owner");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  async function ensureOwners() {
+    if (ownerOptions) { return ownerOptions; }
+    var res = await PetCare.api("/api/owners/options/");
+    if (!res.status) { PetCare.toast("主人列表加载失败", "err"); return []; }
+    ownerOptions = res.data.items;
+    var html = '<option value="">请选择主人</option>';
+    ownerOptions.forEach(function (o) {
+      html += '<option value="' + o.id + '">' + esc(o.name) + " · " + esc(o.phone) + "</option>";
+    });
+    ownerSelect.innerHTML = html;
+    return ownerOptions;
+  }
+
+  async function load(p) {
+    page = p || 1;
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">加载中…</td></tr>';
+    var res = await PetCare.api("/api/pets/?page=" + page + "&q=" + encodeURIComponent(keyword));
+    if (!res.status) { tbody.innerHTML = ""; PetCare.toast("加载失败", "err"); return; }
+    rows = {};
+    var html = "";
+    res.data.items.forEach(function (p) {
+      rows[p.id] = p;
+      var photo = p.photo
+        ? "<img class='pet-thumb' src='" + esc(p.photo) + "' alt='" + esc(p.name) + "'>"
+        : "<div class='thumb-empty'>无照片</div>";
+      html += "<tr>" +
+        "<td>" + photo + "</td>" +
+        "<td class='fw-semibold'>" + esc(p.name) + "</td>" +
+        "<td>" + esc(p.owner_name) + "<div class='text-muted small'>" + esc(p.owner_phone) + "</div></td>" +
+        "<td>" + esc(p.species_display) + "</td>" +
+        "<td>" + (esc(p.breed) || "<span class='text-muted'>—</span>") + "</td>" +
+        "<td class='text-muted'>" + (esc(p.birthday) || "—") + "</td>" +
+        "<td>" + (esc(p.weight) ? esc(p.weight) + " kg" : "—") + "</td>" +
+        "<td class='text-end'>" +
+          "<button class='btn btn-sm btn-outline-success me-1' data-act='edit' data-id='" + p.id + "'>编辑</button>" +
+          "<button class='btn btn-sm btn-outline-danger' data-act='del' data-id='" + p.id + "'>删除</button>" +
+        "</td></tr>";
+    });
+    if (!html) { html = "<tr><td colspan='8' class='text-center text-muted py-4'>没有匹配的宠物</td></tr>"; }
+    tbody.innerHTML = html;
+    PetCare.renderPager(res.data.page, document.getElementById("pager"), load);
+  }
+
+  function previewFile(file) {
+    var wrap = document.getElementById("photoPreviewWrap");
+    if (!file) { wrap.innerHTML = ""; return; }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      wrap.innerHTML = "<img src='" + e.target.result + "' class='pet-thumb' style='width:88px;height:88px'>";
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function openCreate() {
+    await ensureOwners();
+    editId = null;
+    form.reset();
+    PetCare.clearErrors(form);
+    document.getElementById("photoPreviewWrap").innerHTML = "";
+    document.getElementById("modalTitle").textContent = "新增宠物";
+    PetCare.openModal("petModal");
+  }
+
+  async function openEdit(id) {
+    await ensureOwners();
+    var p = rows[id];
+    if (!p) { return; }
+    editId = id;
+    PetCare.clearErrors(form);
+    form.querySelector('[name="owner"]').value = p.owner_id;
+    form.querySelector('[name="name"]').value = p.name;
+    form.querySelector('[name="species"]').value = p.species;
+    form.querySelector('[name="breed"]').value = p.breed;
+    form.querySelector('[name="birthday"]').value = p.birthday;
+    form.querySelector('[name="weight"]').value = p.weight;
+    form.querySelector('[name="note"]').value = p.note;
+    form.querySelector('[name="photo"]').value = "";
+    document.getElementById("photoPreviewWrap").innerHTML = p.photo
+      ? "<img src='" + p.photo + "' class='pet-thumb' style='width:88px;height:88px'><div class='small text-muted mt-1'>当前照片，重新选择可替换</div>"
+      : "";
+    document.getElementById("modalTitle").textContent = "编辑宠物";
+    PetCare.openModal("petModal");
+  }
+
+  form.querySelector('[name="photo"]').addEventListener("change", function () {
+    previewFile(this.files[0]);
+  });
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var url = editId ? "/api/pets/" + editId + "/save/" : "/api/pets/save/";
+    var res = await PetCare.submitForm(form, url);
+    if (res.status) {
+      PetCare.toast(editId ? "修改成功" : "新增成功");
+      PetCare.closeModal("petModal");
+      load(page);
+    }
+  });
+
+  tbody.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-act]");
+    if (!btn) { return; }
+    var id = btn.getAttribute("data-id");
+    if (btn.getAttribute("data-act") === "edit") {
+      openEdit(id);
+    } else {
+      if (!confirm("确定删除这只宠物的档案吗？")) { return; }
+      PetCare.api("/api/pets/" + id + "/delete/", { method: "POST" }).then(function (res) {
+        if (res.status) { PetCare.toast("已删除"); load(page); }
+        else { PetCare.toast((res.error.__all__ || ["删除失败"])[0], "err"); }
+      });
+    }
+  });
+
+  document.getElementById("btnCreate").addEventListener("click", openCreate);
+  document.getElementById("btnImport").addEventListener("click", function () {
+    document.getElementById("importResult").innerHTML = "";
+    document.getElementById("importForm").reset();
+    PetCare.openModal("importModal");
+  });
+  // 一键打开项目目录里那份模板：填完保存写回的就是它，不会出现"改了副本、文件夹还是空"
+  document.getElementById("btnOpenTemplate").addEventListener("click", async function () {
+    var res = await PetCare.api("/api/pets/template-open/", { method: "POST" });
+    if (res.status) {
+      PetCare.toast("已用 Excel 打开模板，填完保存后回来选这个文件上传", "ok");
+    } else {
+      PetCare.toast("打开失败：" + ((res.error && res.error.__all__) || ["未知错误"])[0], "err");
+    }
+  });
+  document.getElementById("btnSearch").addEventListener("click", function () {
+    keyword = document.getElementById("keyword").value.trim();
+    load(1);
+  });
+  document.getElementById("keyword").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { keyword = this.value.trim(); load(1); }
+  });
+  document.getElementById("btnReset").addEventListener("click", function () {
+    document.getElementById("keyword").value = "";
+    keyword = "";
+    load(1);
+  });
+
+  document.getElementById("importForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var input = this.querySelector('input[type="file"]');
+    if (!input.files.length) { PetCare.toast("请先选择 Excel 文件", "err"); return; }
+    var fd = new FormData();
+    fd.append("file", input.files[0]);
+    var btn = this.querySelector("button[type=submit]");
+    btn.disabled = true;
+    var res = await PetCare.api("/api/pets/import/", { method: "POST", body: fd });
+    btn.disabled = false;
+    var box = document.getElementById("importResult");
+    if (!res.status) {
+      box.innerHTML = "<div class='alert alert-danger small mb-0'>" + esc((res.error.__all__ || ["导入失败"])[0]) + "</div>";
+      return;
+    }
+    var failed = res.data.failed || [];
+    var detail = failed.map(function (f) { return "<li>第 " + f.row + " 行：" + esc(f.message) + "</li>"; }).join("");
+    box.innerHTML =
+      "<div class='alert alert-success small mb-2'>成功新增 " + res.data.created + " 条，跳过重复 " + res.data.skipped + " 条</div>" +
+      (failed.length ? "<div class='alert alert-warning small mb-0'>失败 " + failed.length + " 行<ul class='mb-0'>" + detail + "</ul></div>" : "");
+    load(1);
+  });
+
+  load(1);
+})();
+</script>
+{% endblock %}

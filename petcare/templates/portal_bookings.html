@@ -1,0 +1,77 @@
+{% extends "portal_base.html" %}
+<!--
+  【文件说明】
+  客户「我的预约」：按入住日倒序，显示金额、状态、免费取消截止时间。
+  待入住/在住可自助取消，按政策结算：截止前全额退，超时不退；确认弹窗会说明后果。
+-->
+{% block title %}我的预约{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>我的预约</h2>
+    <div class="sub">共 {{ bookings|length }} 条记录</div>
+  </div>
+  <a class="btn btn-success" href="{% url 'portal_booking' %}">＋ 新建预约</a>
+</div>
+
+<div class="alert alert-light border small">
+  <b>取消规则：</b>入住日 0 点往前 {{ free_cancel_hours }} 小时前取消，金额全额退回；
+  超过该时间点（含在住期间）取消不退还金额；到入住日仍未到店的预约会被门店标记为「未到店」，同样不退款。
+</div>
+
+<div class="card-soft p-3">
+  {% if bookings %}
+    <div class="table-responsive">
+      <table class="table app-table align-middle">
+        <thead>
+        <tr>
+          <th>宠物</th><th>服务</th><th>房间</th><th>入住</th><th>离店</th><th>天数</th><th>金额</th><th>状态</th>
+          <th class="text-end">操作</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for b in bookings %}
+          <tr>
+            <td class="fw-semibold">{{ b.pet.name }}</td>
+            <td>{{ b.service.name }}</td>
+            <td>{{ b.room.code|default:"—" }}</td>
+            <td>{{ b.check_in }}</td>
+            <td>{{ b.check_out }}</td>
+            <td>{{ b.days }} 天</td>
+            <td>¥{{ b.amount }}
+              {% if b.cancel_type == "free" %}
+                <div class="small text-success">已退 ¥{{ b.refund_amount }}</div>
+              {% elif b.cancel_type %}
+                <div class="small text-danger">扣 ¥{{ b.cancel_fee }}（{{ b.get_cancel_type_display }}）</div>
+              {% endif %}
+            </td>
+            <td><span class="status-pill status-{{ b.status }}">{{ b.get_status_display }}</span></td>
+            <td class="text-end">
+              {% if b.status == "pending" or b.status == "staying" %}
+                <div class="small text-muted mb-1 text-end">
+                  免费取消截止 {{ b.cancel_deadline|date:"m-d H:i" }}
+                  {% if not b.can_cancel_free %}<span class="text-danger">· 已超时，取消不退款</span>{% endif %}
+                </div>
+                <form method="post" action="{% url 'portal_booking_cancel' b.id %}"
+                      onsubmit="return confirm({% if b.can_cancel_free %}'现在取消可全额退款，确定吗？'{% else %}'已过免费取消期（{{ b.cancel_deadline|date:'m-d H:i' }}），取消将不退还金额，确定吗？'{% endif %});">
+                  {% csrf_token %}
+                  <button class="btn btn-sm btn-outline-danger" type="submit">取消</button>
+                </form>
+              {% else %}
+                <span class="text-muted small">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-center text-muted py-5">
+      <div class="mb-3">还没有预约记录</div>
+      <a class="btn btn-success btn-sm" href="{% url 'portal_booking' %}">去预约</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

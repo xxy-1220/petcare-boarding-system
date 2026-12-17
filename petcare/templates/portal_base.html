@@ -1,0 +1,62 @@
+<!--
+  【文件说明】
+  客户中心母版：客户侧导航（首页/我的宠物/预约/我的预约/我的资料）。
+  与店员母版完全分离，客户看不到任何后台入口。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}客户中心{% endblock %} · 毛孩子寄养管家</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg app-navbar">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="{% url 'portal_home' %}">
+      <span class="brand-dot"></span> 毛孩子寄养 · 客户中心
+    </a>
+    <div class="ms-auto d-flex align-items-center gap-3">
+      <span class="text-white-50 small d-none d-md-inline">当前客户</span>
+      <span class="text-white fw-semibold">{{ request.user.first_name|default:request.user.username }}</span>
+      <a class="btn btn-sm btn-outline-light" href="{% url 'portal_logout' %}">退出</a>
+    </div>
+  </div>
+</nav>
+
+<div class="app-shell">
+  <aside class="app-sidebar">
+    <div class="sidebar-title">我的账户</div>
+    <nav class="nav flex-column gap-1">
+      <a class="nav-link {% if request.path == '/portal/' %}active{% endif %}" href="{% url 'portal_home' %}">我的主页</a>
+      <a class="nav-link {% if '/portal/pets/' in request.path %}active{% endif %}" href="{% url 'portal_pets' %}">我的宠物</a>
+      <a class="nav-link {% if '/portal/booking/' in request.path %}active{% endif %}" href="{% url 'portal_booking' %}">新建预约</a>
+      <a class="nav-link {% if '/portal/bookings/' in request.path %}active{% endif %}" href="{% url 'portal_bookings' %}">我的预约</a>
+      <a class="nav-link {% if '/portal/profile/' in request.path %}active{% endif %}" href="{% url 'portal_profile' %}">我的资料</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="mb-2"><a class="link-light small" href="/query/" target="_blank">免登录查询 ↗</a></div>
+      <a class="link-light small" href="/login/">店员登录 →</a>
+    </div>
+  </aside>
+
+  <main class="app-main">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} py-2">
+          {{ message }}
+        </div>
+      {% endfor %}
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

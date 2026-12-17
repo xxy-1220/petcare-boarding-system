@@ -1,0 +1,183 @@
+<!--
+  【文件说明】
+  客户免登录自助查询页：输入手机号查自家宠物与预约进度。
+  手机号在页面上做脱敏展示；接口是 /api/public/query/，此页在登录白名单里。
+-->
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>寄养状态查询 · 毛孩子寄养管家</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <style>
+    body { background: radial-gradient(circle at 20% 0%, #e8f2ec, #f5f7f6 55%); }
+    .query-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 26px; color: #fff;
+      background: linear-gradient(100deg, #245840, #3a8560);
+      box-shadow: 0 2px 12px rgba(0, 0, 0, .1);
+    }
+    .query-header .brand { font-weight: 700; letter-spacing: .5px; }
+    .query-main { max-width: 880px; margin: 0 auto; padding: 40px 20px 60px; }
+    .query-main h1 { font-size: 26px; font-weight: 700; color: #245840; margin-bottom: 8px; }
+    .query-main .sub { color: #6f7d75; font-size: 14px; margin-bottom: 26px; }
+    .query-card {
+      background: #fff; border-radius: 16px; padding: 26px 28px;
+      box-shadow: 0 12px 32px rgba(35, 75, 55, .08); border: 1px solid #e8eeea;
+    }
+    .query-card label { font-size: 13px; font-weight: 600; color: #47524d; margin-bottom: 6px; }
+    .query-card .row-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .query-card .form-control { padding: 11px 13px; }
+    .query-card .btn-query {
+      width: 100%; margin-top: 22px; padding: 12px;
+      border: 0; border-radius: 10px; font-weight: 600;
+      color: #fff; background: linear-gradient(100deg, #2f6f4f, #3f8a63);
+    }
+    .query-card .btn-query:hover { filter: brightness(1.06); }
+    .result-wrap { margin-top: 26px; }
+    .pet-summary {
+      display: flex; gap: 18px; align-items: flex-start;
+      background: #fff; border-radius: 16px; padding: 22px 24px;
+      border: 1px solid #e8eeea; box-shadow: 0 10px 28px rgba(35, 75, 55, .07);
+    }
+    .pet-summary img, .pet-summary .no-photo {
+      width: 96px; height: 96px; border-radius: 14px; object-fit: cover;
+      background: #eef2ef; border: 1px solid #e1e8e3; flex: 0 0 96px;
+      display: flex; align-items: center; justify-content: center;
+      color: #a9b6ae; font-size: 12px;
+    }
+    .pet-summary h2 { font-size: 20px; font-weight: 700; margin: 0 0 6px; color: #24312c; }
+    .pet-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: #6f7d75; }
+    .pet-meta span b { color: #3d4a44; font-weight: 600; }
+    .record-card {
+      margin-top: 18px; background: #fff; border-radius: 16px;
+      border: 1px solid #e8eeea; overflow: hidden;
+      box-shadow: 0 10px 28px rgba(35, 75, 55, .07);
+    }
+    .record-card .head {
+      padding: 14px 22px; border-bottom: 1px solid #eef2ef;
+      font-weight: 700; font-size: 14px; color: #3d4a44;
+    }
+    .record-card table { margin: 0; font-size: 13px; }
+    .record-card th { background: #f7faf8; color: #5c6b63; font-weight: 600; white-space: nowrap; }
+    .record-card td { vertical-align: middle; }
+    .tips { margin-top: 26px; font-size: 12px; color: #8a978f; line-height: 2; }
+    .empty-state { padding: 36px 20px; text-align: center; color: #8a978f; font-size: 14px; }
+    @media (max-width: 700px) {
+      .query-card .row-fields { grid-template-columns: 1fr; }
+      .pet-summary { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<header class="query-header">
+  <div class="brand">🐾 毛孩子寄养管家</div>
+  <a class="small text-white-50 text-decoration-none" href="/login/">店员登录</a>
+</header>
+
+<main class="query-main">
+  <h1>查询自家宝贝的寄养状态</h1>
+  <p class="sub">输入门店登记时留的手机号和宠物名即可查看，无需注册登录。</p>
+
+  <form class="query-card" id="queryForm" autocomplete="off">
+    <div class="row-fields">
+      <div>
+        <label for="q-phone">手机号</label>
+        <input class="form-control" id="q-phone" name="phone" maxlength="11" placeholder="如 13800000001">
+      </div>
+      <div>
+        <label for="q-pet">宠物名</label>
+        <input class="form-control" id="q-pet" name="pet_name" maxlength="20" placeholder="如 团子">
+      </div>
+    </div>
+    <button class="btn-query" type="submit">查 询</button>
+  </form>
+
+  <div class="result-wrap" id="result"></div>
+
+  <div class="tips">
+    · 查询结果只包含你自己宠物的信息，不会显示其他客户数据。<br>
+    · 若查不到，请确认手机号与宠物名是否和门店登记时一致，或直接联系门店前台。<br>
+    · 需要修改宠物资料、取消或新增预约，请联系门店工作人员。
+  </div>
+</main>
+
+<div id="toastArea" class="toast-area"></div>
+<script src="{% static 'js/app.js' %}"></script>
+<script>
+(function () {
+  var form = document.getElementById("queryForm");
+  var result = document.getElementById("result");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function renderError(error) {
+    var message = (error && (error.__all__ || error.phone || error.pet_name) || ["查询失败"])[0];
+    result.innerHTML = "<div class='query-card' style='margin-top:18px;border-color:#f3c9c4;background:#fff8f7'>" +
+      "<div style='color:#b3261e;font-size:14px'>" + esc(message) + "</div></div>";
+  }
+
+  function render(data) {
+    var pet = data.pet;
+    var photo = pet.photo
+      ? "<img src='" + esc(pet.photo) + "' alt='" + esc(pet.name) + "'>"
+      : "<div class='no-photo'>暂无照片</div>";
+
+    var statusBadge = data.active_count > 0
+      ? "<span class='status-pill status-staying'>正在/即将寄养</span>"
+      : "<span class='status-pill status-done'>暂无在住记录</span>";
+
+    var html = "<div class='pet-summary'>" + photo +
+      "<div>" +
+        "<h2>" + esc(pet.name) + " " + statusBadge + "</h2>" +
+        "<div class='pet-meta'>" +
+          "<span>物种：<b>" + esc(pet.species) + "</b></span>" +
+          "<span>品种：<b>" + (esc(pet.breed) || "—") + "</b></span>" +
+          "<span>体重：<b>" + (esc(pet.weight) ? esc(pet.weight) + " kg" : "—") + "</b></span>" +
+          "<span>生日：<b>" + (esc(pet.birthday) || "—") + "</b></span>" +
+          "<span>主人：<b>" + esc(data.owner.name) + "（" + esc(data.owner.phone) + "）</b></span>" +
+        "</div>" +
+        (pet.note ? "<div class='pet-meta' style='margin-top:8px'><span>备注：" + esc(pet.note) + "</span></div>" : "") +
+      "</div></div>";
+
+    if (!data.records.length) {
+      html += "<div class='record-card'><div class='empty-state'>这只宝贝还没有寄养记录，欢迎到店体验～</div></div>";
+    } else {
+      html += "<div class='record-card'><div class='head'>寄养记录（共 " + data.records.length + " 条）</div>" +
+        "<div class='table-responsive'><table class='table'>" +
+        "<thead><tr><th>入住</th><th>离店</th><th>天数</th><th>房间</th><th>服务</th><th>金额</th><th>状态</th></tr></thead><tbody>";
+      data.records.forEach(function (r) {
+        html += "<tr>" +
+          "<td>" + esc(r.check_in) + "</td>" +
+          "<td>" + esc(r.check_out) + "</td>" +
+          "<td>" + r.days + " 天</td>" +
+          "<td>" + (esc(r.room) || "未分配") + "</td>" +
+          "<td>" + esc(r.service) + "</td>" +
+          "<td>¥" + esc(r.amount) + "</td>" +
+          "<td><span class='status-pill status-" + r.status + "'>" + esc(r.status_display) + "</span></td>" +
+          "</tr>";
+      });
+      html += "</tbody></table></div></div>";
+    }
+
+    result.innerHTML = "<div class='result-wrap'>" + html + "</div>";
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    result.innerHTML = "<div class='query-card' style='margin-top:18px;color:#8a978f;font-size:14px'>正在查询…</div>";
+    var res = await PetCare.api("/api/public/query/", { method: "POST", body: new FormData(form) });
+    if (!res.status) { renderError(res.error); return; }
+    render(res.data);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  房间列表页：显示编号/房型/床位/当日占用/满房标记。
+  顶部可切换统计日期（?d=YYYY-MM-DD），右侧显示「房间数上限」「总床位上限」的实际用量。
+-->
+{% block title %}房间管理{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>房间管理</h2>
+    <div class="sub" id="limitHint">房间编号、类型与容量占用情况</div>
+  </div>
+  <button class="btn btn-success" id="btnCreate">新增房间</button>
+</div>
+
+<div class="card-soft p-3">
+  <div class="toolbar">
+    <input class="form-control search-box" id="keyword" placeholder="按编号 / 备注搜索">
+    <input type="date" class="form-control" id="occDate" style="max-width:170px" title="查看这一天的占用">
+    <button class="btn btn-outline-success" id="btnSearch">搜索</button>
+    <button class="btn btn-outline-secondary" id="btnReset">重置</button>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table app-table">
+      <thead>
+      <tr><th>房间编号</th><th>类型</th><th>容量</th><th id="occHeader">占用</th><th>状态</th><th>备注</th><th class="text-end">操作</th></tr>
+      </thead>
+      <tbody id="tbody">
+      <tr><td colspan="7" class="text-center text-muted py-4">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="form-text mt-2">
+    「占用」只看上面选的这一天：跨日期的预约不叠加，所以明天入住的单不会占今天的床位。
+    房间总数是门店有多少间房，不随入住变化；变化的是每天的床位占用。
+  </div>
+  <div class="pagination-bar" id="pager"></div>
+</div>
+
+<div class="modal fade" id="roomModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="roomForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalTitle">新增房间</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" for="f-code">房间编号 <span class="text-danger">*</span></label>
+            <input class="form-control" id="f-code" name="code" maxlength="10" placeholder="如 CAT-01">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="f-room_type">房间类型</label>
+            <select class="form-select" id="f-room_type" name="room_type">
+              <option value="cat">猫舍</option>
+              <option value="small_dog">小型犬房</option>
+              <option value="big_dog">大型犬房</option>
+              <option value="isolation">隔离房</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="f-capacity">可容纳数量</label>
+            <input class="form-control" id="f-capacity" name="capacity" type="number" min="1" value="1">
+          </div>
+          <div class="mb-1">
+            <label class="form-label" for="f-note">备注</label>
+            <input class="form-control" id="f-note" name="note" maxlength="100">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  var page = 1, keyword = "", editId = null, rows = {}, selectedDay = "";
+  var form = document.getElementById("roomForm");
+  var tbody = document.getElementById("tbody");
+  var dateInput = document.getElementById("occDate");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  async function load(p) {
+    page = p || 1;
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">加载中…</td></tr>';
+    var res = await PetCare.api("/api/rooms/?page=" + page + "&q=" + encodeURIComponent(keyword) +
+      "&d=" + encodeURIComponent(selectedDay));
+    if (!res.status) { tbody.innerHTML = ""; PetCare.toast("加载失败", "err"); return; }
+    if (res.data.limits) {
+      var lim = res.data.limits;
+      if (lim.selected) {
+        selectedDay = lim.selected;
+        dateInput.value = lim.selected;
+        document.getElementById("occHeader").textContent = "占用（" + lim.selected + "）";
+      }
+      document.getElementById("limitHint").textContent =
+        "门店上限 " + lim.max_rooms + " 间房 · " + lim.max_capacity + " 个床位；当前 " +
+        lim.room_count + " 间房 · " + lim.total_capacity + " 个床位";
+      var createBtn = document.getElementById("btnCreate");
+      if (lim.room_count >= lim.max_rooms) {
+        createBtn.disabled = true;
+        createBtn.title = "房间数已达上限，请先删除不用的房间";
+      } else {
+        createBtn.disabled = false;
+        createBtn.title = "";
+      }
+    }
+    rows = {};
+    var html = "";
+    res.data.items.forEach(function (r) {
+      rows[r.id] = r;
+      var pill = r.is_occupied
+        ? "<span class='status-pill status-cancelled'>已满</span>"
+        : "<span class='status-pill status-staying'>可预约</span>";
+      html += "<tr>" +
+        "<td class='fw-semibold'>" + esc(r.code) + "</td>" +
+        "<td>" + esc(r.room_type_display) + "</td>" +
+        "<td>" + r.capacity + "</td>" +
+        "<td>" + r.occupancy + " / " + r.capacity +
+          (r.active_total > r.occupancy
+            ? "<div class='small text-muted'>另有 " + (r.active_total - r.occupancy) + " 单在别的日期</div>"
+            : "") +
+        "</td>" +
+        "<td>" + pill + "</td>" +
+        "<td class='text-muted'>" + (esc(r.note) || "—") + "</td>" +
+        "<td class='text-end'>" +
+          "<button class='btn btn-sm btn-outline-success me-1' data-act='edit' data-id='" + r.id + "'>编辑</button>" +
+          "<button class='btn btn-sm btn-outline-danger' data-act='del' data-id='" + r.id + "'>删除</button>" +
+        "</td></tr>";
+    });
+    if (!html) { html = "<tr><td colspan='7' class='text-center text-muted py-4'>没有匹配的房间</td></tr>"; }
+    tbody.innerHTML = html;
+    PetCare.renderPager(res.data.page, document.getElementById("pager"), load);
+  }
+
+  function openCreate() {
+    editId = null;
+    form.reset();
+    PetCare.clearErrors(form);
+    document.getElementById("f-capacity").value = 1;
+    document.getElementById("modalTitle").textContent = "新增房间";
+    PetCare.openModal("roomModal");
+  }
+
+  function openEdit(id) {
+    var r = rows[id];
+    if (!r) { return; }
+    editId = id;
+    PetCare.clearErrors(form);
+    form.querySelector('[name="code"]').value = r.code;
+    form.querySelector('[name="room_type"]').value = r.room_type;
+    form.querySelector('[name="capacity"]').value = r.capacity;
+    form.querySelector('[name="note"]').value = r.note;
+    document.getElementById("modalTitle").textContent = "编辑房间";
+    PetCare.openModal("roomModal");
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var url = editId ? "/api/rooms/" + editId + "/save/" : "/api/rooms/save/";
+    var res = await PetCare.submitForm(form, url);
+    if (res.status) {
+      PetCare.toast(editId ? "修改成功" : "新增成功");
+      PetCare.closeModal("roomModal");
+      load(page);
+    }
+  });
+
+  tbody.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-act]");
+    if (!btn) { return; }
+    var id = btn.getAttribute("data-id");
+    if (btn.getAttribute("data-act") === "edit") {
+      openEdit(id);
+    } else {
+      if (!confirm("确定删除这个房间吗？")) { return; }
+      PetCare.api("/api/rooms/" + id + "/delete/", { method: "POST" }).then(function (res) {
+        if (res.status) { PetCare.toast("已删除"); load(page); }
+        else { PetCare.toast((res.error.__all__ || ["删除失败"])[0], "err"); }
+      });
+    }
+  });
+
+  document.getElementById("btnCreate").addEventListener("click", openCreate);
+  dateInput.addEventListener("change", function () {
+    selectedDay = dateInput.value;
+    load(1);
+  });
+  document.getElementById("btnSearch").addEventListener("click", function () {
+    keyword = document.getElementById("keyword").value.trim();
+    load(1);
+  });
+  document.getElementById("keyword").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { keyword = this.value.trim(); load(1); }
+  });
+  document.getElementById("btnReset").addEventListener("click", function () {
+    document.getElementById("keyword").value = "";
+    keyword = "";
+    load(1);
+  });
+
+  load(1);
+})();
+</script>
+{% endblock %}

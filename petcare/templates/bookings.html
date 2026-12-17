@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+<!--
+  【文件说明】
+  预约列表页（店员侧核心）：状态筛选、来源筛选（店员开单/客户自助）、分页。
+  每行可执行：入住、完成、取消、未到店、编辑、删除；
+  取消与未到店都有二次确认弹窗，因为涉及退款结算（政策在 booking/policies.py）。
+-->
+{% block title %}寄养预约{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h2>寄养预约</h2>
+    <div class="sub">业务单据：宠物 + 房间 + 服务 + 状态流转，经办人自动记录</div>
+  </div>
+  <button class="btn btn-success" id="btnCreate">新增预约</button>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <span class="small text-muted">预约容量</span>
+  <span class="badge {% if booking_capacity.full %}bg-danger{% else %}bg-success{% endif %}">
+    {{ booking_capacity.used }} / {{ booking_capacity.limit }} 单
+  </span>
+  <span class="small text-muted">
+    「待入住」和「在住」都算占用；床位另按入住日期占用。达上限后新增预约会被拦截。
+  </span>
+</div>
+
+{% if pending_customer_count %}
+<div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between py-2 mb-3">
+  <div><b>待办提醒：</b>有 {{ pending_customer_count }} 条客户自助预约等待门店确认</div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-sm btn-warning" id="btnPendingOnly" type="button">只看待确认</button>
+    <a class="btn btn-sm btn-outline-secondary" href="/portal/" target="_blank">打开客户中心 ↗</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card-soft p-3">
+  <div class="toolbar">
+    <input class="form-control search-box" id="keyword" placeholder="按宠物 / 主人 / 手机号 / 房间 / 服务搜索">
+    <select class="form-select" id="statusFilter" style="max-width:160px">
+      <option value="">全部状态</option>
+      <option value="pending">待入住</option>
+      <option value="staying">在住</option>
+      <option value="done">已完成</option>
+      <option value="cancelled">已取消</option>
+      <option value="no_show">未到店</option>
+    </select>
+    <button class="btn btn-outline-success" id="btnSearch">搜索</button>
+    <button class="btn btn-outline-secondary" id="btnReset">重置</button>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table app-table">
+      <thead>
+      <tr>
+        <th>宠物 / 主人</th><th>房间</th><th>服务</th><th>入住</th><th>离店</th>
+        <th>天数</th><th>金额</th><th>状态</th><th>经办人</th><th class="text-end">操作</th>
+      </tr>
+      </thead>
+      <tbody id="tbody">
+      <tr><td colspan="10" class="text-center text-muted py-4">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination-bar" id="pager"></div>
+</div>
+
+<div class="modal fade" id="bookingModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <form id="bookingForm">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalTitle">新增预约</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="f-pet">宠物 <span class="text-danger">*</span></label>
+              <select class="form-select" id="f-pet" name="pet"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-service">服务项目 <span class="text-danger">*</span></label>
+              <select class="form-select" id="f-service" name="service"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-room">房间</label>
+              <select class="form-select" id="f-room" name="room"></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-status">状态</label>
+              <select class="form-select" id="f-status" name="status">
+                <option value="pending">待入住</option>
+                <option value="staying">在住</option>
+                <option value="done">已完成</option>
+                <option value="cancelled">已取消</option>
+                <option value="no_show">未到店</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-check_in">入住日期 <span class="text-danger">*</span></label>
+              <input class="form-control" id="f-check_in" name="check_in" type="date">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="f-check_out">离店日期 <span class="text-danger">*</span></label>
+              <input class="form-control" id="f-check_out" name="check_out" type="date">
+            </div>
+            <div class="col-12">
+              <div class="alert alert-light border small mb-0" id="amountTip">
+                按「离店日期 － 入住日期」自动计算天数；按天计价的服务再乘以单价得到金额。
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+  var page = 1, keyword = "", statusFilter = "", sourceFilter = "", editId = null, rows = {}, optionsLoaded = false;
+
+  var form = document.getElementById("bookingForm");
+  var tbody = document.getElementById("tbody");
+  var petSel = document.getElementById("f-pet");
+  var roomSel = document.getElementById("f-room");
+  var serviceSel = document.getElementById("f-service");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function todayStr() {
+    var d = new Date();
+    var m = ("0" + (d.getMonth() + 1)).slice(-2);
+    var day = ("0" + d.getDate()).slice(-2);
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  async function ensureOptions() {
+    if (optionsLoaded) { return; }
+    var res = await PetCare.api("/api/bookings/options/");
+    if (!res.status) { PetCare.toast("下拉数据加载失败", "err"); return; }
+    var html = '<option value="">请选择宠物</option>';
+    res.data.pets.forEach(function (o) { html += '<option value="' + o.id + '">' + esc(o.name) + "</option>"; });
+    petSel.innerHTML = html;
+
+    html = '<option value="">暂不分配房间</option>';
+    res.data.rooms.forEach(function (o) { html += '<option value="' + o.id + '">' + esc(o.name) + "</option>"; });
+    roomSel.innerHTML = html;
+
+    html = '<option value="">请选择服务项目</option>';
+    res.data.services.forEach(function (o) {
+      html += '<option value="' + o.id + '" data-unit="' + o.unit + '" data-price="' + o.price + '">' + esc(o.name) + "</option>";
+    });
+    serviceSel.innerHTML = html;
+    optionsLoaded = true;
+  }
+
+  function amountTip() {
+    var opt = serviceSel.options[serviceSel.selectedIndex];
+    var start = document.getElementById("f-check_in").value;
+    var end = document.getElementById("f-check_out").value;
+    var tip = document.getElementById("amountTip");
+    if (!opt || !opt.value || !start || !end) {
+      tip.textContent = "按「离店日期 － 入住日期」自动计算天数；按天计价的服务再乘以单价得到金额。";
+      return;
+    }
+    var days = Math.round((new Date(end) - new Date(start)) / 86400000);
+    if (days <= 0) { tip.textContent = "离店日期必须晚于入住日期"; return; }
+    var unit = opt.getAttribute("data-unit");
+    var price = parseFloat(opt.getAttribute("data-price") || "0");
+    var amount = unit === "day" ? price * days : price;
+    tip.textContent = "共 " + days + " 天，预计金额 ¥" + amount.toFixed(2);
+  }
+
+  async function load(p) {
+    page = p || 1;
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">加载中…</td></tr>';
+    var url = "/api/bookings/?page=" + page + "&q=" + encodeURIComponent(keyword) +
+      "&status=" + encodeURIComponent(statusFilter) + "&source=" + encodeURIComponent(sourceFilter);
+    var res = await PetCare.api(url);
+    if (!res.status) { tbody.innerHTML = ""; PetCare.toast("加载失败", "err"); return; }
+    rows = {};
+    var html = "";
+    res.data.items.forEach(function (b) {
+      rows[b.id] = b;
+      var actions = "<button class='btn btn-sm btn-outline-success me-1' data-act='edit' data-id='" + b.id + "'>编辑</button>";
+      if (b.status === "pending") {
+        actions += "<button class='btn btn-sm btn-outline-primary me-1' data-act='set' data-id='" + b.id + "' data-status='staying'>入住</button>";
+        if (b.check_in <= todayStr()) {
+          actions += "<button class='btn btn-sm btn-outline-warning me-1' data-act='set' data-id='" + b.id + "' data-status='no_show'>未到店</button>";
+        }
+        actions += "<button class='btn btn-sm btn-outline-danger' data-act='set' data-id='" + b.id + "' data-status='cancelled'>取消</button>";
+      } else if (b.status === "staying") {
+        actions += "<button class='btn btn-sm btn-outline-primary me-1' data-act='set' data-id='" + b.id + "' data-status='done'>完成</button>";
+        actions += "<button class='btn btn-sm btn-outline-danger' data-act='set' data-id='" + b.id + "' data-status='cancelled'>取消</button>";
+      } else {
+        actions += "<button class='btn btn-sm btn-outline-danger' data-act='del' data-id='" + b.id + "'>删除</button>";
+      }
+      html += "<tr>" +
+        "<td><span class='fw-semibold'>" + esc(b.pet_name) + "</span><div class='text-muted small'>" + esc(b.owner_name) + " · " + esc(b.owner_phone) + "</div></td>" +
+        "<td>" + (esc(b.room_code) || "<span class='text-muted'>未分配</span>") + "</td>" +
+        "<td>" + esc(b.service_name) + "</td>" +
+        "<td>" + esc(b.check_in) + "</td>" +
+        "<td>" + esc(b.check_out) + "</td>" +
+        "<td>" + b.days + "</td>" +
+        "<td>¥" + esc(b.amount) +
+          (Number(b.refund_amount) > 0
+            ? "<div class='small text-success'>已退 ¥" + esc(b.refund_amount) + "</div>" : "") +
+          (Number(b.cancel_fee) > 0
+            ? "<div class='small text-danger'>扣 ¥" + esc(b.cancel_fee) + "</div>" : "") +
+        "</td>" +
+        "<td><span class='status-pill status-" + b.status + "'>" + esc(b.status_display) + "</span></td>" +
+        "<td class='text-muted'>" + (esc(b.created_by) || "—") + "</td>" +
+        "<td class='text-end'>" + actions + "</td>" +
+        "</tr>";
+    });
+    if (!html) { html = "<tr><td colspan='10' class='text-center text-muted py-4'>没有匹配的预约记录</td></tr>"; }
+    tbody.innerHTML = html;
+    PetCare.renderPager(res.data.page, document.getElementById("pager"), load);
+  }
+
+  async function openCreate() {
+    await ensureOptions();
+    editId = null;
+    form.reset();
+    PetCare.clearErrors(form);
+    document.getElementById("modalTitle").textContent = "新增预约";
+    document.getElementById("f-status").value = "pending";
+    amountTip();
+    PetCare.openModal("bookingModal");
+  }
+
+  async function openEdit(id) {
+    await ensureOptions();
+    var b = rows[id];
+    if (!b) { return; }
+    editId = id;
+    PetCare.clearErrors(form);
+    form.querySelector('[name="pet"]').value = b.pet_id;
+    form.querySelector('[name="room"]').value = b.room_id;
+    form.querySelector('[name="service"]').value = b.service_id;
+    form.querySelector('[name="status"]').value = b.status;
+    form.querySelector('[name="check_in"]').value = b.check_in;
+    form.querySelector('[name="check_out"]').value = b.check_out;
+    document.getElementById("modalTitle").textContent = "编辑预约";
+    amountTip();
+    PetCare.openModal("bookingModal");
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var url = editId ? "/api/bookings/" + editId + "/save/" : "/api/bookings/save/";
+    var res = await PetCare.submitForm(form, url);
+    if (res.status) {
+      PetCare.toast(editId ? "修改成功" : "新增成功，共 " + res.data.days + " 天，金额 ¥" + res.data.amount);
+      PetCare.closeModal("bookingModal");
+      load(page);
+    }
+  });
+
+  tbody.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-act]");
+    if (!btn) { return; }
+    var id = btn.getAttribute("data-id");
+    var act = btn.getAttribute("data-act");
+    if (act === "edit") { openEdit(id); return; }
+    if (act === "set") {
+      var target = btn.getAttribute("data-status");
+      if (target === "cancelled" && !confirm("取消会按取消政策结算：免费取消期内全额退款，超过截止时间不退款。确定取消吗？")) { return; }
+      if (target === "no_show" && !confirm("标记「未到店」后金额不退还，且该单不再占用床位。确定吗？")) { return; }
+      var fd = new FormData();
+      fd.append("status", target);
+      PetCare.api("/api/bookings/" + id + "/status/", { method: "POST", body: fd }).then(function (res) {
+        if (res.status) {
+          var msg = "状态已更新为「" + res.data.status_display + "」";
+          if (Number(res.data.refund_amount) > 0) { msg += "，已退 ¥" + res.data.refund_amount; }
+          else if (Number(res.data.cancel_fee) > 0) { msg += "，扣 ¥" + res.data.cancel_fee; }
+          PetCare.toast(msg);
+          load(page);
+        } else { PetCare.toast((res.error.__all__ || ["操作失败"])[0], "err"); }
+      });
+      return;
+    }
+    if (!confirm("确定删除这条预约吗？")) { return; }
+    PetCare.api("/api/bookings/" + id + "/delete/", { method: "POST" }).then(function (res) {
+      if (res.status) { PetCare.toast("已删除"); load(page); }
+      else { PetCare.toast((res.error.__all__ || ["删除失败"])[0], "err"); }
+    });
+  });
+
+  document.getElementById("btnCreate").addEventListener("click", openCreate);
+  document.getElementById("btnSearch").addEventListener("click", function () {
+    keyword = document.getElementById("keyword").value.trim();
+    statusFilter = document.getElementById("statusFilter").value;
+    load(1);
+  });
+  document.getElementById("keyword").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      keyword = this.value.trim();
+      statusFilter = document.getElementById("statusFilter").value;
+      load(1);
+    }
+  });
+  document.getElementById("statusFilter").addEventListener("change", function () {
+    statusFilter = this.value;
+    load(1);
+  });
+  document.getElementById("btnReset").addEventListener("click", function () {
+    document.getElementById("keyword").value = "";
+    document.getElementById("statusFilter").value = "";
+    keyword = "";
+    statusFilter = "";
+    load(1);
+  });
+  serviceSel.addEventListener("change", amountTip);
+  document.getElementById("f-check_in").addEventListener("change", amountTip);
+  document.getElementById("f-check_out").addEventListener("change", amountTip);
+
+  var btnPendingOnly = document.getElementById("btnPendingOnly");
+  if (btnPendingOnly) {
+    btnPendingOnly.addEventListener("click", function () {
+      statusFilter = "pending";
+      sourceFilter = "customer";
+      document.getElementById("statusFilter").value = "pending";
+      load(1);
+    });
+  }
+
+  // 从「待办提醒」跳转过来时，默认只看客户待确认的单子
+  if (new URLSearchParams(location.search).get("pending") === "1") {
+    statusFilter = "pending";
+    sourceFilter = "customer";
+    document.getElementById("statusFilter").value = "pending";
+  }
+  document.getElementById("btnReset").addEventListener("click", function () {
+    sourceFilter = "";
+  });
+
+  load(1);
+})();
+</script>
+{% endblock %}
